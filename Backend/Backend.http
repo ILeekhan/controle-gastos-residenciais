@@ -1,6 +1,36 @@
 @Backend_HostAddress = http://localhost:5273
+# Cole aqui o "token" retornado pelo login/cadastro
+@token = COLE_O_TOKEN_AQUI
 
-GET {{Backend_HostAddress}}/weatherforecast/
-Accept: application/json
+### Cadastro (somente maiores de 18 anos)
+POST {{Backend_HostAddress}}/api/Auth/registrar
+Content-Type: application/json
 
-###
+{
+  "nomeCompleto": "Maria da Silva",
+  "email": "maria@exemplo.com",
+  "senha": "Senha@123",
+  "confirmacaoSenha": "Senha@123",
+  "cpf": "529.982.247-25",
+  "rg": "12.345.678-9",
+  "telefone": "(11) 91234-5678",
+  "dataNascimento": "1990-05-10"
+}
+
+### Login
+POST {{Backend_HostAddress}}/api/Auth/login
+Content-Type: application/json
+
+{ "email": "maria@exemplo.com", "senha": "Senha@123" }
+
+### Usuário logado
+GET {{Backend_HostAddress}}/api/Usuarios/me
+Authorization: Bearer {{token}}
+
+### Pessoas
+GET {{Backend_HostAddress}}/api/Pessoas
+Authorization: Bearer {{token}}
+
+### Totais
+GET {{Backend_HostAddress}}/api/Transacoes/totais
+Authorization: Bearer {{token}}

@@ -1,0 +1,15 @@
+# .NET
+**/bin/
+**/obj/
+*.user
+.vs/
+
+# Fotos de perfil enviadas pelos usuários
+Backend/Uploads/
+
+# Banco SQLite temporário
+*.db-shm
+*.db-wal
+
+# Configurações locais com segredos
+Backend/appsettings.Local.json
