@@ -49,9 +49,24 @@ public class LoginSocialTests : IClassFixture<ApiFactory>
 {
     private readonly HttpClient _http;
 
-    public LoginSocialTests(ApiFactory f) => _http = f.CreateClient();
+    public LoginSocialTests(ApiFactory f)
+    {
+        _f = f;
+        _http = NovoCliente();
+    }
 
-    private record Resposta(string? Token, bool RequerCadastro, string? TokenCadastro, bool RequerDoisFatores, string? Mensagem);
+    private readonly ApiFactory _f;
+
+    /// <summary>Cliente com cookies próprios e o cabeçalho anti-CSRF exigido pela API.</summary>
+    private HttpClient NovoCliente()
+    {
+        var c = _f.CreateClient();
+        c.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
+        return c;
+    }
+
+    private record UsuarioResumo(string Cpf, string Rg);
+    private record Resposta(UsuarioResumo? Usuario, bool RequerCadastro, string? TokenCadastro, bool RequerDoisFatores, string? Mensagem);
 
     [Fact]
     public async Task PrimeiroAcessoExigeCompletarCadastroEMaioridade()
@@ -59,7 +74,7 @@ public class LoginSocialTests : IClassFixture<ApiFactory>
         var r = await (await _http.PostAsJsonAsync("/api/Auth/social", new { provedor = "google", idToken = "g1|ana@gmail.com|1" }))
             .Content.ReadFromJsonAsync<Resposta>();
         Assert.True(r!.RequerCadastro);
-        Assert.Null(r.Token);
+        Assert.Null(r.Usuario);
 
         var dados = new { tokenCadastro = r.TokenCadastro, nomeCompleto = "Ana Souza", cpf = "52998224725", rg = "123456789",
             telefone = "11912345678", dataNascimento = DateOnly.FromDateTime(DateTime.UtcNow).AddYears(-17).ToString("yyyy-MM-dd") };
@@ -68,17 +83,21 @@ public class LoginSocialTests : IClassFixture<ApiFactory>
 
         var ok = await _http.PostAsJsonAsync("/api/Auth/social/completar", dados with { dataNascimento = "1990-01-01" });
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
-        Assert.NotNull((await ok.Content.ReadFromJsonAsync<Resposta>())!.Token);
+        var criado = (await ok.Content.ReadFromJsonAsync<Resposta>())!;
+        Assert.Equal("***.982.247-**", criado.Usuario!.Cpf); // CPF nunca volta completo
+        Assert.DoesNotContain("\"token\"", await ok.Content.ReadAsStringAsync());
+        Assert.Contains(ok.Headers.GetValues("Set-Cookie"), c => c.StartsWith("cg_sessao=") && c.Contains("httponly") && c.Contains("samesite=strict"));
 
         // Segundo acesso: entra direto
-        var denovo = await (await _http.PostAsJsonAsync("/api/Auth/social", new { provedor = "google", idToken = "g1|ana@gmail.com|1" }))
+        var denovo = await (await NovoCliente().PostAsJsonAsync("/api/Auth/social", new { provedor = "google", idToken = "g1|ana@gmail.com|1" }))
             .Content.ReadFromJsonAsync<Resposta>();
-        Assert.NotNull(denovo!.Token);
+        Assert.NotNull(denovo!.Usuario);
 
         // Token de cadastro não serve como token de acesso
+        using var semCookie = _f.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
         var req = new HttpRequestMessage(HttpMethod.Get, "/api/Pessoas");
         req.Headers.Authorization = new("Bearer", r.TokenCadastro);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await _http.SendAsync(req)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await semCookie.SendAsync(req)).StatusCode);
     }
 
     [Fact]
@@ -96,6 +115,38 @@ public class LoginSocialTests : IClassFixture<ApiFactory>
 
         var confiavel = await (await _http.PostAsJsonAsync("/api/Auth/social", new { provedor = "microsoft", idToken = "m1|bruno@hotmail.com|1" }))
             .Content.ReadFromJsonAsync<Resposta>();
-        Assert.NotNull(confiavel!.Token);
+        Assert.NotNull(confiavel!.Usuario);
+    }
+
+    [Fact]
+    public async Task BloqueiaRequisicaoSemCabecalhoAntiCsrf()
+    {
+        var semCabecalho = _f.CreateClient();
+        var r = await semCabecalho.PostAsJsonAsync("/api/Auth/login", new { email = "a@a.com", senha = "x" });
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task DadosPessoaisFicamCriptografadosNoBanco()
+    {
+        var c = NovoCliente();
+        var r = await c.PostAsJsonAsync("/api/Auth/registrar", new
+        {
+            nomeCompleto = "Carla Dias", email = "carla@teste.com", senha = "Senha@123", confirmacaoSenha = "Senha@123",
+            cpf = "86288366757", rg = "445566778", telefone = "31987654321", dataNascimento = "1985-07-07",
+        });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        using var escopo = _f.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+        var conexao = db.Database.GetDbConnection();
+        using var cmd = conexao.CreateCommand();
+        cmd.CommandText = "SELECT Cpf, Rg, Telefone FROM Usuarios WHERE Email = 'carla@teste.com'";
+        using var leitor = await cmd.ExecuteReaderAsync();
+        Assert.True(await leitor.ReadAsync());
+        Assert.StartsWith("enc:", leitor.GetString(0));
+        Assert.DoesNotContain("86288366757", leitor.GetString(0));
+        Assert.StartsWith("enc:", leitor.GetString(1));
+        Assert.StartsWith("enc:", leitor.GetString(2));
     }
 }

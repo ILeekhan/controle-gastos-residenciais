@@ -33,10 +33,16 @@ public class AuthService : IAuthService
     private readonly IValidadorTokenSocial _validadorSocial;
     private readonly IPasswordHasher<Usuario> _hasher;
     private readonly TimeProvider _relogio;
+    private readonly ProtecaoDados _protecao;
+
+    /// <summary>Mensagem única para e-mail ou CPF já cadastrados: não revela qual dos dois existe.</summary>
+    private const string MensagemDadosEmUso =
+        "Não foi possível criar a conta com estes dados. Se você já possui cadastro, faça login.";
 
     public AuthService(AppDbContext db, TokenService tokens, IValidadorTokenSocial validadorSocial,
-        IPasswordHasher<Usuario> hasher, TimeProvider relogio)
+        IPasswordHasher<Usuario> hasher, TimeProvider relogio, ProtecaoDados protecao)
     {
+        _protecao = protecao;
         _db = db;
         _tokens = tokens;
         _validadorSocial = validadorSocial;
@@ -73,11 +79,9 @@ public class AuthService : IAuthService
         if (usuario == null || usuario.SenhaHash == null)
         {
             // Calcula um hash mesmo assim para não revelar, pelo tempo de resposta, se o e-mail existe
+            // Mesma mensagem para e-mail inexistente e conta só social: não revela quais e-mails têm conta
             _hasher.HashPassword(new Usuario(), senha);
-            throw new RegraNegocioException(usuario == null
-                ? "E-mail ou senha incorretos."
-                : "Esta conta foi criada com Google/Microsoft. Use o botão correspondente para entrar.",
-                StatusCodes.Status401Unauthorized);
+            throw new RegraNegocioException("E-mail ou senha incorretos.", StatusCodes.Status401Unauthorized);
         }
 
         GarantirNaoBloqueado(usuario);
@@ -168,6 +172,10 @@ public class AuthService : IAuthService
                 StatusCodes.Status401Unauthorized);
 
         var usuario = await ObterUsuarioAsync(int.Parse(principal.FindFirst("sub")!.Value));
+        // Token emitido antes de uma troca de senha/2FA não vale mais
+        if (principal.FindFirst(TokenService.ClaimVersaoSessao)?.Value != usuario.VersaoSessao.ToString())
+            throw new RegraNegocioException("A sessão de verificação expirou. Faça login novamente.",
+                StatusCodes.Status401Unauthorized);
         if (!usuario.DoisFatoresAtivo)
             throw new RegraNegocioException("A verificação em duas etapas não está ativa.", StatusCodes.Status401Unauthorized);
 
@@ -216,6 +224,7 @@ public class AuthService : IAuthService
         usuario.DoisFatoresUltimoPasso = passo.Value;
         usuario.DoisFatoresAtivo = true;
         usuario.CodigosRecuperacao = string.Join(';', codigos.Select(HashCodigoRecuperacao));
+        usuario.VersaoSessao++; // encerra sessões abertas em outros dispositivos
         await _db.SaveChangesAsync();
 
         return new CodigosRecuperacaoResponse(codigos);
@@ -240,6 +249,7 @@ public class AuthService : IAuthService
         usuario.CodigosRecuperacao = null;
         usuario.DoisFatoresUltimoPasso = 0;
         usuario.TentativasFalhas = 0;
+        usuario.VersaoSessao++;
         await _db.SaveChangesAsync();
     }
 
@@ -258,6 +268,9 @@ public class AuthService : IAuthService
             throw new RegraNegocioException("A confirmação de senha não confere.");
 
         usuario.SenhaHash = _hasher.HashPassword(usuario, req.NovaSenha!);
+        usuario.VersaoSessao++; // senha trocada: todas as sessões antigas deixam de valer
+        usuario.TentativasFalhas = 0;
+        usuario.BloqueadoAte = null;
         await _db.SaveChangesAsync();
     }
 
@@ -279,16 +292,16 @@ public class AuthService : IAuthService
         if (erroIdade != null) throw new RegraNegocioException(erroIdade);
 
         var cpfDigitos = Validadores.SomenteDigitos(cpf);
-        if (await _db.Usuarios.AnyAsync(u => u.Email == email))
-            throw new RegraNegocioException("Já existe uma conta com este e-mail.", StatusCodes.Status409Conflict);
-        if (await _db.Usuarios.AnyAsync(u => u.Cpf == cpfDigitos))
-            throw new RegraNegocioException("Já existe uma conta com este CPF.", StatusCodes.Status409Conflict);
+        var cpfHash = _protecao.HashPesquisa(cpfDigitos);
+        if (await _db.Usuarios.AnyAsync(u => u.Email == email || u.CpfHash == cpfHash))
+            throw new RegraNegocioException(MensagemDadosEmUso, StatusCodes.Status409Conflict);
 
         return new Usuario
         {
             NomeCompleto = nome,
             Email = email,
             Cpf = cpfDigitos,
+            CpfHash = cpfHash,
             Rg = Validadores.NormalizarRg(rg),
             Telefone = Validadores.NormalizarTelefone(telefone),
             DataNascimento = nascimento!.Value,
@@ -305,7 +318,7 @@ public class AuthService : IAuthService
         catch (DbUpdateException)
         {
             // Corrida entre dois cadastros simultâneos com o mesmo e-mail/CPF/conta social (índices únicos)
-            throw new RegraNegocioException("Já existe uma conta com estes dados.", StatusCodes.Status409Conflict);
+            throw new RegraNegocioException(MensagemDadosEmUso, StatusCodes.Status409Conflict);
         }
     }
 

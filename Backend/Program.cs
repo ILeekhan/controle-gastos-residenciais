@@ -4,17 +4,35 @@ using Backend.Data;
 using Backend.Models;
 using Backend.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Permite guardar segredos locais (chave JWT, Client IDs) fora do controle de versão
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
+
+// Em produção, recusa iniciar com as chaves de exemplo do appsettings.Development.json
+if (!builder.Environment.IsDevelopment())
+{
+    foreach (var chave in new[] { "Jwt:Chave", "Seguranca:ChavePesquisa" })
+    {
+        var valor = builder.Configuration[chave] ?? string.Empty;
+        if (valor.Contains("desenvolvimento", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"'{chave}' está com o valor de desenvolvimento. Defina uma chave própria em produção.");
+    }
+}
+
+// Limite global de tamanho do corpo das requisições (a foto de perfil tem limite próprio de 2 MB)
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.Limits.MaxRequestBodySize = 3 * 1024 * 1024;
+    o.AddServerHeader = false; // não anuncia o servidor (Kestrel) nas respostas
+});
 
 builder.Services.AddControllers(o => o.Filters.Add<RegraNegocioFilter>())
     .ConfigureApiBehaviorOptions(o =>
@@ -28,6 +46,15 @@ builder.Services.AddControllers(o => o.Filters.Add<RegraNegocioFilter>())
             return new BadRequestObjectResult(new { Mensagem = erros.FirstOrDefault() ?? "Dados inválidos.", Erros = erros });
         };
     });
+
+// Chaves de criptografia dos dados pessoais (CPF, RG, telefone, segredos 2FA).
+// IMPORTANTE: faça backup da pasta de chaves — sem ela os dados cifrados não podem ser lidos.
+var pastaChaves = builder.Configuration["Seguranca:PastaChaves"]
+    ?? Path.Combine(builder.Environment.ContentRootPath, "ChavesProtecao");
+builder.Services.AddDataProtection()
+    .SetApplicationName("ControleGastosResidenciais")
+    .PersistKeysToFileSystem(new DirectoryInfo(pastaChaves));
+builder.Services.AddSingleton<ProtecaoDados>();
 
 // Banco SQLite
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -43,23 +70,47 @@ builder.Services.AddSingleton<IValidadorTokenSocial, ValidadorTokenSocial>();
 builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
 builder.Services.AddSingleton(TimeProvider.System);
 
-// Autenticação JWT (apenas tokens de acesso; tokens temporários usam outra audiência)
+// Autenticação JWT. O token chega pelo cookie httpOnly (navegador) ou pelo cabeçalho Authorization (Swagger/testes).
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
     {
         o.MapInboundClaims = false;
         o.TokenValidationParameters = TokenService.ParametrosValidacao(
             TokenService.ObterChave(builder.Configuration), TokenService.AudienciaAcesso);
+        o.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = ctx =>
+            {
+                if (string.IsNullOrEmpty(ctx.Token) && !ctx.Request.Headers.ContainsKey("Authorization"))
+                    ctx.Token = ctx.Request.Cookies[CookieSessao.Nome];
+                return Task.CompletedTask;
+            },
+            // Revogação: o token só vale se o usuário ainda existe e a versão de sessão não mudou
+            OnTokenValidated = async ctx =>
+            {
+                var db = ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                var sub = ctx.Principal?.FindFirst("sub")?.Value;
+                var versao = ctx.Principal?.FindFirst(TokenService.ClaimVersaoSessao)?.Value;
+                var atual = int.TryParse(sub, out var id)
+                    ? await db.Usuarios.Where(u => u.Id == id).Select(u => (int?)u.VersaoSessao).FirstOrDefaultAsync()
+                    : null;
+                if (atual == null || atual.ToString() != versao)
+                    ctx.Fail("Sessão encerrada.");
+            },
+        };
     });
 builder.Services.AddAuthorization();
 
-// Limite de tentativas nos endpoints de autenticação (por IP)
+// Limites de requisições: rígido nos endpoints de autenticação e um teto geral contra abuso
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(AuthController.PoliticaLimite, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) }));
     o.OnRejected = async (ctx, ct) =>
         await ctx.HttpContext.Response.WriteAsJsonAsync(
             new { mensagem = "Muitas tentativas. Aguarde um minuto e tente novamente." }, ct);
@@ -82,10 +133,10 @@ builder.Services.AddSwaggerGen(c =>
     c.AddSecurityRequirement(new OpenApiSecurityRequirement { { esquema, Array.Empty<string>() } });
 });
 
-// CORS: apenas as origens do frontend configuradas (padrão: http://localhost:3000)
+// CORS: apenas as origens do frontend configuradas (padrão: http://localhost:3000), com cookies
 var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? new[] { "http://localhost:3000" };
 builder.Services.AddCors(p => p.AddPolicy("Frontend", b =>
-    b.WithOrigins(origens).AllowAnyMethod().AllowAnyHeader()));
+    b.WithOrigins(origens).AllowAnyMethod().WithHeaders("Content-Type", "X-Requested-With").AllowCredentials()));
 
 var app = builder.Build();
 
@@ -95,7 +146,8 @@ using (var escopo = app.Services.CreateScope())
     escopo.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
 }
 
-// Erros não tratados viram { mensagem } com status adequado (regras de negócio são tratadas pelo RegraNegocioFilter)
+// Erros não tratados viram { mensagem } com status adequado (regras de negócio são tratadas pelo RegraNegocioFilter).
+// Detalhes técnicos (stack trace, SQL) nunca são enviados ao cliente.
 app.UseExceptionHandler(erro => erro.Run(async ctx =>
 {
     var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
@@ -111,6 +163,22 @@ app.UseExceptionHandler(erro => erro.Run(async ctx =>
     await ctx.Response.WriteAsJsonAsync(new { mensagem });
 }));
 
+// Cabeçalhos de segurança em todas as respostas
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h.XContentTypeOptions = "nosniff";                 // impede o navegador de "adivinhar" o tipo do conteúdo
+    h.XFrameOptions = "DENY";                          // impede embutir a API em iframes (clickjacking)
+    h["Referrer-Policy"] = "no-referrer";
+    h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
+    h["Cross-Origin-Resource-Policy"] = "same-site";   // outros sites não conseguem carregar fotos/respostas
+    if (!ctx.Request.Path.StartsWithSegments("/swagger"))
+        h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+    if (ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.Value!.EndsWith("/foto"))
+        h.CacheControl = "no-store";                   // dados pessoais não ficam em cache de navegador/proxy
+    await next();
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -118,20 +186,29 @@ if (app.Environment.IsDevelopment())
 }
 else
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 
-// Fotos de perfil (nomes aleatórios, não adivinháveis)
-var pastaFotos = FotoPerfilService.CaminhoPasta(app.Environment);
-Directory.CreateDirectory(pastaFotos);
-app.UseStaticFiles(new StaticFileOptions
+app.UseCors("Frontend");
+
+// Proteção CSRF: toda requisição que altera dados precisa do cabeçalho X-Requested-With (que um formulário
+// ou link de outro site não consegue enviar sem passar pelo CORS) ou de um token explícito no Authorization.
+app.Use(async (ctx, next) =>
 {
-    FileProvider = new PhysicalFileProvider(pastaFotos),
-    RequestPath = "/" + FotoPerfilService.PastaPublica,
-    OnPrepareResponse = c => c.Context.Response.Headers["X-Content-Type-Options"] = "nosniff",
+    var metodo = ctx.Request.Method;
+    var alteraDados = !(HttpMethods.IsGet(metodo) || HttpMethods.IsHead(metodo) || HttpMethods.IsOptions(metodo));
+    if (alteraDados && ctx.Request.Path.StartsWithSegments("/api")
+        && !ctx.Request.Headers.ContainsKey("Authorization")
+        && ctx.Request.Headers["X-Requested-With"] != "XMLHttpRequest")
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        await ctx.Response.WriteAsJsonAsync(new { mensagem = "Requisição bloqueada por segurança." });
+        return;
+    }
+    await next();
 });
 
-app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

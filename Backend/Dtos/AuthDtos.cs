@@ -29,7 +29,7 @@ public record CodigoRequest(string? Codigo);
 
 public record DesativarDoisFatoresRequest(string? Codigo);
 
-public record AtualizarPerfilRequest(string? NomeCompleto, string? Telefone, string? Rg);
+public record AtualizarPerfilRequest(string? NomeCompleto, string? Telefone);
 
 public record AlterarSenhaRequest(string? SenhaAtual, string? NovaSenha, string? ConfirmacaoSenha);
 
@@ -49,13 +49,20 @@ public record UsuarioResponse(
 
 /// <summary>
 /// Resposta única dos fluxos de login. Apenas um dos cenários é preenchido:
-/// - Token: login concluído;
+/// - Usuario (token no cookie): login concluído;
 /// - RequerDoisFatores + TokenTemporario: falta o código do autenticador;
 /// - RequerCadastro + TokenCadastro: conta social nova, falta completar CPF/RG/telefone/nascimento.
 /// </summary>
 public record AuthResponse
 {
+    /// <summary>
+    /// Token de acesso. NUNCA é enviado no corpo da resposta: o controller o grava em um cookie httpOnly,
+    /// inacessível a JavaScript (protege contra roubo de sessão via XSS).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? Token { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime? ExpiraEm { get; init; }
     public UsuarioResponse? Usuario { get; init; }
 

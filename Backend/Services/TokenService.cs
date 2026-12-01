@@ -18,6 +18,7 @@ public class TokenService
     public const string AudienciaCadastroSocial = "controle-gastos-cadastro-social";
 
     public const string ClaimProvedor = "provedor";
+    public const string ClaimVersaoSessao = "ver";
     public const string ClaimProvedorId = "provedor_id";
 
     private readonly SymmetricSecurityKey _chave;
@@ -57,15 +58,17 @@ public class TokenService
         var token = Gerar(AudienciaAcesso, expira, new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
-            new Claim(JwtRegisteredClaimNames.Email, usuario.Email),
-            new Claim(JwtRegisteredClaimNames.Name, usuario.NomeCompleto),
+            new Claim(ClaimVersaoSessao, usuario.VersaoSessao.ToString()),
         });
         return (token, expira);
     }
 
     public string GerarTokenDoisFatores(Usuario usuario) =>
-        Gerar(AudienciaDoisFatores, DateTime.UtcNow.AddMinutes(5),
-            new[] { new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()) });
+        Gerar(AudienciaDoisFatores, DateTime.UtcNow.AddMinutes(5), new[]
+        {
+            new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
+            new Claim(ClaimVersaoSessao, usuario.VersaoSessao.ToString()),
+        });
 
     public string GerarTokenCadastroSocial(IdentidadeSocial identidade) =>
         Gerar(AudienciaCadastroSocial, DateTime.UtcNow.AddMinutes(15), new[]

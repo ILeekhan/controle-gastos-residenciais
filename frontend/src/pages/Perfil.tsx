@@ -6,7 +6,8 @@ import { Usuario } from '../auth/tipos';
 import Avatar from '../components/Avatar';
 import { Estilos } from '../tema';
 import { mensagemDeErro } from '../utils/erros';
-import { mascaraCpf, mascaraRg, mascaraTelefone, rgValido, somenteDigitos, telefoneValido, validarFoto, validarSenha } from '../utils/validacoes';
+import { prepararFoto } from '../utils/imagem';
+import { mascaraTelefone, somenteDigitos, telefoneValido, validarSenha } from '../utils/validacoes';
 
 interface Props {
   estilos: Estilos;
@@ -27,7 +28,7 @@ function AvisoSecao({ aviso, estilos }: { aviso: Aviso; estilos: Estilos }) {
 const formatarData = (iso: string) => iso.split('-').reverse().join('/');
 
 export default function Perfil({ estilos }: Props) {
-  const { usuario, atualizarUsuario, sair } = useAuth();
+  const { usuario, atualizarUsuario, sair, sairDeTodos } = useAuth();
   const u = usuario as Usuario;
 
   // ---- Foto
@@ -38,16 +39,18 @@ export default function Perfil({ estilos }: Props) {
     const arquivo = e.target.files?.[0];
     e.target.value = '';
     if (!arquivo) return;
-    const problema = validarFoto(arquivo);
-    if (problema) {
-      setAvisoFoto({ tipo: 'erro', texto: problema });
-      return;
-    }
     setEnviandoFoto(true);
     setAvisoFoto(null);
     try {
+      let limpa: File;
+      try {
+        limpa = await prepararFoto(arquivo); // remove EXIF/GPS antes de enviar
+      } catch (e: any) {
+        setAvisoFoto({ tipo: 'erro', texto: e.message });
+        return;
+      }
       const form = new FormData();
-      form.append('foto', arquivo);
+      form.append('foto', limpa);
       const r = await api.post<Usuario>('/Usuarios/me/foto', form);
       atualizarUsuario(r.data);
       setAvisoFoto({ tipo: 'sucesso', texto: 'Foto atualizada.' });
@@ -75,7 +78,6 @@ export default function Perfil({ estilos }: Props) {
   const [dados, setDados] = useState({
     nomeCompleto: u.nomeCompleto,
     telefone: mascaraTelefone(u.telefone),
-    rg: u.rg,
   });
   const [avisoDados, setAvisoDados] = useState<Aviso>(null);
 
@@ -85,15 +87,10 @@ export default function Perfil({ estilos }: Props) {
       setAvisoDados({ tipo: 'erro', texto: 'Telefone inválido. Informe DDD + número.' });
       return;
     }
-    if (!rgValido(dados.rg)) {
-      setAvisoDados({ tipo: 'erro', texto: 'RG inválido.' });
-      return;
-    }
     try {
       const r = await api.put<Usuario>('/Usuarios/me', {
         nomeCompleto: dados.nomeCompleto.trim(),
         telefone: somenteDigitos(dados.telefone),
-        rg: dados.rg,
       });
       atualizarUsuario(r.data);
       setAvisoDados({ tipo: 'sucesso', texto: 'Dados atualizados.' });
@@ -220,22 +217,19 @@ export default function Perfil({ estilos }: Props) {
             <input style={estilos.campo} value={dados.nomeCompleto} required maxLength={120}
               onChange={(e) => setDados({ ...dados, nomeCompleto: e.target.value })} />
           </label>
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-            <label style={{ ...estilos.rotulo, flex: '1 1 160px' }}>
-              Telefone
-              <input style={estilos.campo} value={dados.telefone} inputMode="tel" required
-                onChange={(e) => setDados({ ...dados, telefone: mascaraTelefone(e.target.value) })} />
-            </label>
-            <label style={{ ...estilos.rotulo, flex: '1 1 160px' }}>
-              RG
-              <input style={estilos.campo} value={dados.rg} required
-                onChange={(e) => setDados({ ...dados, rg: mascaraRg(e.target.value) })} />
-            </label>
-          </div>
+          <label style={estilos.rotulo}>
+            Telefone
+            <input style={estilos.campo} value={dados.telefone} inputMode="tel" required
+              onChange={(e) => setDados({ ...dados, telefone: mascaraTelefone(e.target.value) })} />
+          </label>
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
             <label style={{ ...estilos.rotulo, flex: '1 1 160px' }}>
               CPF
-              <input style={estilos.campo} value={mascaraCpf(u.cpf)} disabled />
+              <input style={estilos.campo} value={u.cpf} disabled />
+            </label>
+            <label style={{ ...estilos.rotulo, flex: '1 1 160px' }}>
+              RG
+              <input style={estilos.campo} value={u.rg} disabled />
             </label>
             <label style={{ ...estilos.rotulo, flex: '1 1 160px' }}>
               Data de nascimento
@@ -246,7 +240,10 @@ export default function Perfil({ estilos }: Props) {
             E-mail
             <input style={estilos.campo} value={u.email} disabled />
           </label>
-          {vinculos && <p style={{ ...estilos.textoSuave, margin: 0 }}>Conta vinculada ao {vinculos}.</p>}
+          <p style={{ ...estilos.textoSuave, margin: 0 }}>
+            🔒 CPF e RG são exibidos parcialmente e guardados criptografados.
+            {vinculos && ` Conta vinculada ao ${vinculos}.`}
+          </p>
           <AvisoSecao aviso={avisoDados} estilos={estilos} />
           <button type="submit" style={{ ...estilos.botao, ...estilos.botaoSucesso, alignSelf: 'flex-start' }}>
             Salvar
@@ -340,6 +337,25 @@ export default function Perfil({ estilos }: Props) {
             Salvar senha
           </button>
         </form>
+      </div>
+
+      {/* Sessões */}
+      <div style={estilos.cartao}>
+        <h3 style={estilos.subtitulo}>Sessões</h3>
+        <p style={{ marginTop: 0 }}>
+          Perdeu o celular ou entrou em um computador compartilhado? Encerre o acesso em todos os dispositivos.
+        </p>
+        <button style={{ ...estilos.botao, ...estilos.botaoSecundario }}
+          onClick={async () => {
+            if (!window.confirm('Encerrar a sessão em todos os dispositivos, inclusive neste?')) return;
+            try {
+              await sairDeTodos();
+            } catch (err) {
+              alert(mensagemDeErro(err, 'Erro ao encerrar as sessões.'));
+            }
+          }}>
+          Sair de todos os dispositivos
+        </button>
       </div>
 
       {/* Zona de perigo */}

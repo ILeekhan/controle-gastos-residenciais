@@ -1,12 +1,17 @@
 using Backend.Models;
+using Backend.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Backend.Data;
 
 public class AppDbContext : DbContext
 {
-    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+    private readonly ProtecaoDados _protecao;
+
+    public AppDbContext(DbContextOptions<AppDbContext> options, ProtecaoDados protecao) : base(options)
     {
+        _protecao = protecao;
     }
 
     public DbSet<Pessoa> Pessoas { get; set; }
@@ -17,10 +22,22 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        // Campos pessoais criptografados de forma transparente ao gravar/ler
+        var cifrado = new ValueConverter<string, string>(v => _protecao.Cifrar(v), v => _protecao.Decifrar(v));
+        var cifradoOpcional = new ValueConverter<string?, string?>(
+            v => v == null ? null : _protecao.Cifrar(v),
+            v => v == null ? null : _protecao.Decifrar(v));
+
         modelBuilder.Entity<Usuario>(u =>
         {
+            u.Property(x => x.Cpf).HasConversion(cifrado);
+            u.Property(x => x.Rg).HasConversion(cifrado);
+            u.Property(x => x.Telefone).HasConversion(cifrado);
+            u.Property(x => x.DoisFatoresSegredo).HasConversion(cifradoOpcional);
+            u.Property(x => x.DoisFatoresSegredoPendente).HasConversion(cifradoOpcional);
+
             u.HasIndex(x => x.Email).IsUnique();
-            u.HasIndex(x => x.Cpf).IsUnique();
+            u.HasIndex(x => x.CpfHash).IsUnique();
             u.HasIndex(x => x.GoogleId).IsUnique();
             u.HasIndex(x => x.MicrosoftId).IsUnique();
         });

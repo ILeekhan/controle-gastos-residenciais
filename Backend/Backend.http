@@ -1,10 +1,11 @@
 @Backend_HostAddress = http://localhost:5273
-# Cole aqui o "token" retornado pelo login/cadastro
-@token = COLE_O_TOKEN_AQUI
+# A sessão fica em cookie httpOnly (o REST Client do VS Code guarda o cookie automaticamente).
+# Requisições que alteram dados precisam do cabeçalho X-Requested-With (proteção CSRF).
 
 ### Cadastro (somente maiores de 18 anos)
 POST {{Backend_HostAddress}}/api/Auth/registrar
 Content-Type: application/json
+X-Requested-With: XMLHttpRequest
 
 {
   "nomeCompleto": "Maria da Silva",
@@ -20,17 +21,22 @@ Content-Type: application/json
 ### Login
 POST {{Backend_HostAddress}}/api/Auth/login
 Content-Type: application/json
+X-Requested-With: XMLHttpRequest
 
 { "email": "maria@exemplo.com", "senha": "Senha@123" }
 
+### Sessão atual
+GET {{Backend_HostAddress}}/api/Auth/sessao
+
 ### Usuário logado
 GET {{Backend_HostAddress}}/api/Usuarios/me
-Authorization: Bearer {{token}}
 
 ### Pessoas
 GET {{Backend_HostAddress}}/api/Pessoas
-Authorization: Bearer {{token}}
 
 ### Totais
 GET {{Backend_HostAddress}}/api/Transacoes/totais
-Authorization: Bearer {{token}}
+
+### Sair
+POST {{Backend_HostAddress}}/api/Auth/sair
+X-Requested-With: XMLHttpRequest

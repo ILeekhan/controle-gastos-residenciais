@@ -36,7 +36,8 @@ export default function Login({ estilos, modoEscuro, setModoEscuro, irParaCadast
   };
 
   return (
-    <LayoutAutenticacao estilos={estilos} modoEscuro={modoEscuro} setModoEscuro={setModoEscuro} titulo="Entrar">
+    <LayoutAutenticacao estilos={estilos} modoEscuro={modoEscuro} setModoEscuro={setModoEscuro}
+      titulo="Bem-vindo(a) de volta" subtitulo="Entre para acessar seu controle de gastos">
       <form onSubmit={entrar} style={estilos.formularioVertical}>
         {erro && <div role="alert" style={estilos.alertaErro}>{erro}</div>}
         <label style={estilos.rotulo}>
@@ -53,6 +54,9 @@ export default function Login({ estilos, modoEscuro, setModoEscuro, irParaCadast
           {carregando ? 'Entrando...' : 'Entrar'}
         </button>
       </form>
+      <p style={{ ...estilos.textoSuave, textAlign: 'center', fontSize: '0.82rem', marginBottom: 0 }}>
+        Criou a conta com Google ou Microsoft? Use o botão correspondente.
+      </p>
 
       <div style={estilos.divisor}><hr style={{ flex: 1 }} />ou<hr style={{ flex: 1 }} /></div>
       <BotoesSociais estilos={estilos} modoEscuro={modoEscuro} onErro={setErro} />

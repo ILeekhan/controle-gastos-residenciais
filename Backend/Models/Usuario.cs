@@ -21,15 +21,21 @@ public class Usuario
     [JsonIgnore]
     public string? SenhaHash { get; set; }
 
-    /// <summary>CPF somente com dígitos (único).</summary>
-    [Required, StringLength(11)]
+    // CPF, RG e telefone são gravados CRIPTOGRAFADOS no banco (ver ProtecaoDados / AppDbContext).
+
+    /// <summary>CPF somente com dígitos.</summary>
+    [Required]
     public string Cpf { get; set; } = string.Empty;
 
-    [Required, StringLength(14)]
+    /// <summary>HMAC-SHA256 do CPF: garante CPF único sem precisar ler o CPF em claro.</summary>
+    [JsonIgnore, StringLength(64)]
+    public string? CpfHash { get; set; }
+
+    [Required]
     public string Rg { get; set; } = string.Empty;
 
     /// <summary>Telefone somente com dígitos (DDD + número).</summary>
-    [Required, StringLength(11)]
+    [Required]
     public string Telefone { get; set; } = string.Empty;
 
     public DateOnly DataNascimento { get; set; }
@@ -41,11 +47,12 @@ public class Usuario
     // ---- Autenticação em dois fatores (TOTP) ----
     public bool DoisFatoresAtivo { get; set; }
 
-    [JsonIgnore, StringLength(64)]
+    /// <summary>Segredo TOTP (criptografado no banco).</summary>
+    [JsonIgnore]
     public string? DoisFatoresSegredo { get; set; }
 
-    /// <summary>Segredo gerado mas ainda não confirmado pelo usuário.</summary>
-    [JsonIgnore, StringLength(64)]
+    /// <summary>Segredo gerado mas ainda não confirmado pelo usuário (criptografado no banco).</summary>
+    [JsonIgnore]
     public string? DoisFatoresSegredoPendente { get; set; }
 
     /// <summary>Último intervalo TOTP aceito (impede reutilizar o mesmo código).</summary>
@@ -69,6 +76,13 @@ public class Usuario
 
     [JsonIgnore]
     public DateTime? BloqueadoAte { get; set; }
+
+    /// <summary>
+    /// Versão da sessão gravada no token. Incrementada ao trocar senha, alterar 2FA ou "sair de todos os
+    /// dispositivos", o que invalida imediatamente todos os tokens emitidos antes.
+    /// </summary>
+    [JsonIgnore]
+    public int VersaoSessao { get; set; }
 
     public DateTime CriadoEm { get; set; } = DateTime.UtcNow;
 

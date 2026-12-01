@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import api, { API_ORIGEM, CHAVE_TOKEN } from '../api';
+import api, { API_ORIGEM } from '../api';
 import { AuthResponse, CadastroSocialPendente, Usuario } from './tipos';
 
 interface AuthContextValor {
@@ -12,20 +12,12 @@ interface AuthContextValor {
   processarResposta: (resposta: AuthResponse) => void;
   atualizarUsuario: (usuario: Usuario) => void;
   cancelarPendencias: () => void;
-  sair: () => void;
+  sair: () => Promise<void>;
+  /** Encerra a sessão em todos os dispositivos (invalida tokens copiados/roubados). */
+  sairDeTodos: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValor | null>(null);
-
-/** Decodifica o 'exp' do JWT para não reutilizar um token já expirado. */
-function tokenExpirado(token: string): boolean {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !payload.exp || payload.exp * 1000 <= Date.now();
-  } catch {
-    return true;
-  }
-}
 
 export function urlFoto(usuario: Usuario | null): string | null {
   return usuario?.fotoUrl ? `${API_ORIGEM}${usuario.fotoUrl}` : null;
@@ -37,35 +29,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [doisFatoresPendente, setDoisFatoresPendente] = useState<string | null>(null);
   const [cadastroSocialPendente, setCadastroSocialPendente] = useState<CadastroSocialPendente | null>(null);
 
-  const sair = useCallback(() => {
-    localStorage.removeItem(CHAVE_TOKEN);
+  const limparSessaoLocal = useCallback(() => {
     setUsuario(null);
     setDoisFatoresPendente(null);
     setCadastroSocialPendente(null);
   }, []);
 
-  // Restaura a sessão salva ao abrir a página
-  useEffect(() => {
-    const token = localStorage.getItem(CHAVE_TOKEN);
-    if (!token || tokenExpirado(token)) {
-      localStorage.removeItem(CHAVE_TOKEN);
-      setCarregandoSessao(false);
-      return;
+  const sair = useCallback(async () => {
+    try {
+      await api.post('/Auth/sair'); // apaga o cookie httpOnly (o JavaScript não consegue apagá-lo)
+    } catch {
+      /* mesmo offline, a tela volta ao login */
     }
-    api.get<Usuario>('/Usuarios/me')
-      .then((r) => setUsuario(r.data))
-      .catch(() => localStorage.removeItem(CHAVE_TOKEN))
+    limparSessaoLocal();
+  }, [limparSessaoLocal]);
+
+  const sairDeTodos = useCallback(async () => {
+    await api.post('/Auth/sair-todos');
+    limparSessaoLocal();
+  }, [limparSessaoLocal]);
+
+  // Restaura a sessão (cookie) ao abrir a página
+  useEffect(() => {
+    api.get<{ usuario: Usuario | null }>('/Auth/sessao')
+      .then((r) => setUsuario(r.data.usuario))
+      .catch(() => setUsuario(null))
       .finally(() => setCarregandoSessao(false));
   }, []);
 
   useEffect(() => {
-    window.addEventListener('sessao-expirada', sair);
-    return () => window.removeEventListener('sessao-expirada', sair);
-  }, [sair]);
+    window.addEventListener('sessao-expirada', limparSessaoLocal);
+    return () => window.removeEventListener('sessao-expirada', limparSessaoLocal);
+  }, [limparSessaoLocal]);
 
   const processarResposta = useCallback((r: AuthResponse) => {
-    if (r.token && r.usuario) {
-      localStorage.setItem(CHAVE_TOKEN, r.token);
+    if (r.usuario) {
       setUsuario(r.usuario);
       setDoisFatoresPendente(null);
       setCadastroSocialPendente(null);
@@ -90,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       usuario, carregandoSessao, doisFatoresPendente, cadastroSocialPendente,
-      processarResposta, atualizarUsuario: setUsuario, cancelarPendencias, sair,
+      processarResposta, atualizarUsuario: setUsuario, cancelarPendencias, sair, sairDeTodos,
     }}>
       {children}
     </AuthContext.Provider>

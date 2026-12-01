@@ -13,3 +13,12 @@ Backend/Uploads/
 
 # Configurações locais com segredos
 Backend/appsettings.Local.json
+
+# Banco de dados (contém dados pessoais: nunca versionar)
+*.db
+
+# Chaves de criptografia dos dados pessoais (fazer backup seguro, nunca versionar)
+Backend/ChavesProtecao/
+
+# Variáveis locais do frontend
+frontend/.env.local

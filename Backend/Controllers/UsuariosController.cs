@@ -17,9 +17,11 @@ public class UsuariosController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IAuthService _auth;
     private readonly IFotoPerfilService _fotos;
+    private readonly TokenService _tokens;
 
-    public UsuariosController(AppDbContext db, IAuthService auth, IFotoPerfilService fotos)
+    public UsuariosController(AppDbContext db, IAuthService auth, IFotoPerfilService fotos, TokenService tokens)
     {
+        _tokens = tokens;
         _db = db;
         _auth = auth;
         _fotos = fotos;
@@ -32,7 +34,7 @@ public class UsuariosController : ControllerBase
         return usuario == null ? Unauthorized() : Ok(usuario.ParaResposta());
     }
 
-    /// <summary>Atualiza nome, telefone e RG. CPF, e-mail e data de nascimento não podem ser alterados.</summary>
+    /// <summary>Atualiza nome e telefone. CPF, RG, e-mail e data de nascimento não podem ser alterados.</summary>
     [HttpPut("me")]
     public async Task<ActionResult<UsuarioResponse>> Atualizar([FromBody] AtualizarPerfilRequest req)
     {
@@ -44,12 +46,9 @@ public class UsuariosController : ControllerBase
             throw new RegraNegocioException("Informe o nome completo (nome e sobrenome).");
         if (!Validadores.TelefoneValido(req.Telefone))
             throw new RegraNegocioException("Telefone inválido. Informe DDD + número, ex.: (11) 91234-5678.");
-        if (!Validadores.RgValido(req.Rg))
-            throw new RegraNegocioException("RG inválido.");
 
         usuario.NomeCompleto = nome;
         usuario.Telefone = Validadores.NormalizarTelefone(req.Telefone);
-        usuario.Rg = Validadores.NormalizarRg(req.Rg);
         await _db.SaveChangesAsync();
         return Ok(usuario.ParaResposta());
     }
@@ -58,7 +57,12 @@ public class UsuariosController : ControllerBase
     [EnableRateLimiting(AuthController.PoliticaLimite)]
     public async Task<IActionResult> AlterarSenha([FromBody] AlterarSenhaRequest req)
     {
-        await _auth.AlterarSenhaAsync(User.ObterUsuarioId(), req);
+        var id = User.ObterUsuarioId();
+        await _auth.AlterarSenhaAsync(id, req);
+        // A troca de senha encerra as outras sessões; este dispositivo recebe uma sessão nova
+        var usuario = await _db.Usuarios.FindAsync(id);
+        var (token, expira) = _tokens.GerarTokenAcesso(usuario!);
+        CookieSessao.Gravar(HttpContext, token, expira);
         return NoContent();
     }
 
@@ -69,6 +73,19 @@ public class UsuariosController : ControllerBase
     {
         var usuario = await _fotos.SalvarAsync(User.ObterUsuarioId(), foto);
         return Ok(usuario.ParaResposta());
+    }
+
+    /// <summary>Foto do usuário logado. Não fica em pasta pública: só quem está autenticado a recebe.</summary>
+    [HttpGet("me/foto")]
+    public async Task<IActionResult> ObterFoto()
+    {
+        var usuario = await _db.Usuarios.FindAsync(User.ObterUsuarioId());
+        var caminho = _fotos.CaminhoArquivo(usuario?.FotoPerfil);
+        if (caminho == null) return NotFound();
+
+        Response.Headers.CacheControl = "private, max-age=3600";
+        var tipo = Path.GetExtension(caminho) switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+        return PhysicalFile(caminho, tipo);
     }
 
     [HttpDelete("me/foto")]
@@ -89,6 +106,7 @@ public class UsuariosController : ControllerBase
         _db.Usuarios.Remove(usuario);
         await _db.SaveChangesAsync();
         _fotos.ExcluirArquivo(foto);
+        CookieSessao.Remover(HttpContext);
         return NoContent();
     }
 }

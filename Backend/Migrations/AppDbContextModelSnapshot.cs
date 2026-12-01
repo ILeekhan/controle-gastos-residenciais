@@ -84,7 +84,10 @@ namespace Backend.Migrations
 
                     b.Property<string>("Cpf")
                         .IsRequired()
-                        .HasMaxLength(11)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CpfHash")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CriadoEm")
@@ -97,11 +100,9 @@ namespace Backend.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("DoisFatoresSegredo")
-                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("DoisFatoresSegredoPendente")
-                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("DoisFatoresUltimoPasso")
@@ -131,7 +132,6 @@ namespace Backend.Migrations
 
                     b.Property<string>("Rg")
                         .IsRequired()
-                        .HasMaxLength(14)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SenhaHash")
@@ -139,15 +139,17 @@ namespace Backend.Migrations
 
                     b.Property<string>("Telefone")
                         .IsRequired()
-                        .HasMaxLength(11)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("TentativasFalhas")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("VersaoSessao")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Cpf")
+                    b.HasIndex("CpfHash")
                         .IsUnique();
 
                     b.HasIndex("Email")

@@ -1,21 +1,35 @@
 import { render, screen } from '@testing-library/react';
 import App from './App';
+import api from './api';
 import { cpfValido, calcularIdade, mascaraCpf, mascaraTelefone, telefoneValido, validarNascimento, validarSenha } from './utils/validacoes';
 
 jest.mock('./api', () => ({
   __esModule: true,
-  default: { get: jest.fn(), post: jest.fn(), interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } } },
+  // Sem sessão: /Auth/sessao responde { usuario: null }
+  default: {
+    get: jest.fn(),
+    post: jest.fn(),
+    interceptors: { request: { use: jest.fn() }, response: { use: jest.fn() } },
+  },
   API_URL: 'http://localhost:5273/api',
   API_ORIGEM: 'http://localhost:5273',
-  CHAVE_TOKEN: 'token',
 }));
 jest.mock('@azure/msal-browser', () => ({ PublicClientApplication: jest.fn() }));
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  (api.get as jest.Mock).mockResolvedValue({ data: { usuario: null } });
+});
+
+test('o token de sessão nunca é guardado no navegador', async () => {
+  render(<App />);
+  await screen.findByRole('heading', { name: 'Bem-vindo(a) de volta' });
+  expect(Object.keys(localStorage).filter((k) => k !== 'modoEscuro')).toEqual([]);
+});
 
 test('sem sessão, exibe a tela de login', async () => {
   render(<App />);
-  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Bem-vindo(a) de volta' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Cadastre-se' })).toBeInTheDocument();
 });
 

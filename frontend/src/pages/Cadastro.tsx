@@ -8,7 +8,8 @@ import CamposDadosPessoais, { DADOS_PESSOAIS_VAZIOS, DadosPessoais } from '../co
 import LayoutAutenticacao from '../components/LayoutAutenticacao';
 import { Estilos } from '../tema';
 import { mensagemDeErro } from '../utils/erros';
-import { somenteDigitos, validarDadosPessoais, validarFoto, validarSenha } from '../utils/validacoes';
+import { prepararFoto } from '../utils/imagem';
+import { somenteDigitos, validarDadosPessoais, validarSenha } from '../utils/validacoes';
 
 interface Props {
   estilos: Estilos;
@@ -30,18 +31,18 @@ export default function Cadastro({ estilos, modoEscuro, setModoEscuro, irParaLog
 
   useEffect(() => () => { if (previa) URL.revokeObjectURL(previa); }, [previa]);
 
-  const escolherFoto = (e: ChangeEvent<HTMLInputElement>) => {
+  const escolherFoto = async (e: ChangeEvent<HTMLInputElement>) => {
     const arquivo = e.target.files?.[0];
     e.target.value = '';
     if (!arquivo) return;
-    const problema = validarFoto(arquivo);
-    if (problema) {
-      setErro(problema);
-      return;
+    try {
+      const limpa = await prepararFoto(arquivo); // sem EXIF/GPS
+      setErro(null);
+      setFoto(limpa);
+      setPrevia(URL.createObjectURL(limpa));
+    } catch (err: any) {
+      setErro(err.message);
     }
-    setErro(null);
-    setFoto(arquivo);
-    setPrevia(URL.createObjectURL(arquivo));
   };
 
   const cadastrar = async (e: FormEvent) => {
@@ -69,15 +70,13 @@ export default function Cadastro({ estilos, modoEscuro, setModoEscuro, irParaLog
         dataNascimento: dados.dataNascimento,
       });
 
-      // Conta criada: o token já vem na resposta e é usado para enviar a foto
+      // Conta criada: a sessão (cookie httpOnly) já está ativa e é usada para enviar a foto
       let resposta = r.data;
-      if (foto && resposta.token) {
+      if (foto && resposta.usuario) {
         const form = new FormData();
         form.append('foto', foto);
         try {
-          const rf = await api.post('/Usuarios/me/foto', form, {
-            headers: { Authorization: `Bearer ${resposta.token}` },
-          });
+          const rf = await api.post('/Usuarios/me/foto', form);
           resposta = { ...resposta, usuario: rf.data };
         } catch {
           alert('Conta criada, mas não foi possível enviar a foto. Tente novamente pelo seu perfil.');
@@ -92,14 +91,15 @@ export default function Cadastro({ estilos, modoEscuro, setModoEscuro, irParaLog
   };
 
   return (
-    <LayoutAutenticacao estilos={estilos} modoEscuro={modoEscuro} setModoEscuro={setModoEscuro} titulo="Criar conta">
+    <LayoutAutenticacao estilos={estilos} modoEscuro={modoEscuro} setModoEscuro={setModoEscuro}
+      titulo="Criar conta" subtitulo="Cadastro permitido somente para maiores de 18 anos">
       <BotoesSociais estilos={estilos} modoEscuro={modoEscuro} onErro={setErro} />
       <div style={estilos.divisor}><hr style={{ flex: 1 }} />ou cadastre-se com e-mail<hr style={{ flex: 1 }} /></div>
 
       <form onSubmit={cadastrar} style={estilos.formularioVertical} noValidate>
         {erro && <div role="alert" style={estilos.alertaErro}>{erro}</div>}
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <Avatar nome={dados.nomeCompleto || '?'} url={previa} tamanho={64} />
           <label style={{ ...estilos.botao, ...estilos.botaoSecundario }}>
             {foto ? 'Trocar foto' : 'Adicionar foto de perfil'}

@@ -8,15 +8,17 @@ public interface IFotoPerfilService
     Task<Usuario> SalvarAsync(int usuarioId, IFormFile? arquivo);
     Task<Usuario> RemoverAsync(int usuarioId);
     void ExcluirArquivo(string? nomeArquivo);
+    string? CaminhoArquivo(string? nomeArquivo);
 }
 
 /// <summary>
-/// Armazena fotos de perfil em disco (Uploads/fotos), com nome aleatório. O conteúdo é validado
-/// pela assinatura do arquivo (não apenas pela extensão) para aceitar somente JPEG, PNG e WEBP.
+/// Armazena fotos de perfil em disco (Uploads/fotos, fora de qualquer pasta pública), com nome aleatório.
+/// O conteúdo é validado pela assinatura do arquivo (não apenas pela extensão) para aceitar somente
+/// JPEG, PNG e WEBP, e os metadados (EXIF/GPS) são removidos antes de gravar.
 /// </summary>
 public class FotoPerfilService : IFotoPerfilService
 {
-    public const string PastaPublica = "fotos";
+    public const string Pasta = "fotos";
     public const long TamanhoMaximo = 2 * 1024 * 1024; // 2 MB
 
     private readonly AppDbContext _db;
@@ -29,7 +31,7 @@ public class FotoPerfilService : IFotoPerfilService
         Directory.CreateDirectory(_pasta);
     }
 
-    public static string CaminhoPasta(IWebHostEnvironment env) => Path.Combine(env.ContentRootPath, "Uploads", PastaPublica);
+    public static string CaminhoPasta(IWebHostEnvironment env) => Path.Combine(env.ContentRootPath, "Uploads", Pasta);
 
     public async Task<Usuario> SalvarAsync(int usuarioId, IFormFile? arquivo)
     {
@@ -46,6 +48,8 @@ public class FotoPerfilService : IFotoPerfilService
         var bytes = memoria.ToArray();
         var extensao = DetectarExtensao(bytes)
             ?? throw new RegraNegocioException("Formato não suportado. Envie uma imagem JPG, PNG ou WEBP.");
+
+        bytes = Backend.Utils.MetadadosImagem.Remover(bytes, extensao);
 
         var nome = $"{Guid.NewGuid():N}{extensao}";
         await File.WriteAllBytesAsync(Path.Combine(_pasta, nome), bytes);
@@ -66,6 +70,14 @@ public class FotoPerfilService : IFotoPerfilService
         await _db.SaveChangesAsync();
         ExcluirArquivo(anterior);
         return usuario;
+    }
+
+    public string? CaminhoArquivo(string? nomeArquivo)
+    {
+        if (string.IsNullOrEmpty(nomeArquivo)) return null;
+        // GetFileName impede path traversal ("../") mesmo que o valor no banco seja adulterado
+        var caminho = Path.Combine(_pasta, Path.GetFileName(nomeArquivo));
+        return File.Exists(caminho) ? caminho : null;
     }
 
     public void ExcluirArquivo(string? nomeArquivo)

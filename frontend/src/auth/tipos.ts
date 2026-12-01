@@ -2,7 +2,9 @@ export interface Usuario {
   id: number;
   nomeCompleto: string;
   email: string;
+  /** Mascarado pela API (ex.: ***.982.247-**). */
   cpf: string;
+  /** Mascarado pela API (ex.: *****78X). */
   rg: string;
   telefone: string;
   dataNascimento: string;
@@ -13,10 +15,8 @@ export interface Usuario {
   vinculadoMicrosoft: boolean;
 }
 
-/** Resposta dos endpoints de login/cadastro (apenas um cenário vem preenchido). */
+/** Resposta dos endpoints de login/cadastro. O token de sessão vem em cookie httpOnly, nunca no corpo. */
 export interface AuthResponse {
-  token?: string | null;
-  expiraEm?: string | null;
   usuario?: Usuario | null;
   requerDoisFatores?: boolean;
   tokenTemporario?: string | null;
