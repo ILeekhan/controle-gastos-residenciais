@@ -116,9 +116,9 @@ export function criarEstilos(modoEscuro: boolean) {
       color: c.texto,
     },
     marca: {
-      width: 56,
-      height: 56,
-      margin: '0 auto 10px',
+      width: 76,
+      height: 76,
+      margin: '0 auto 12px',
       borderRadius: '50%',
       display: 'flex',
       alignItems: 'center',

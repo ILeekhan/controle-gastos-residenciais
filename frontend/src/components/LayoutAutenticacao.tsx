@@ -22,7 +22,18 @@ export default function LayoutAutenticacao({ estilos, modoEscuro, setModoEscuro,
       </button>
 
       <div style={{ ...estilos.containerEstreito, textAlign: 'center', marginBottom: '20px' }}>
-        <div style={estilos.marca} aria-hidden="true">💜</div>
+        <div style={estilos.marca} aria-hidden="true">
+          {/* Símbolo de finanças: gráfico de barras em alta com moeda (R$) */}
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
+            <rect x="5" y="25" width="7" height="13" rx="1.8" fill="#5e3592" />
+            <rect x="15" y="18" width="7" height="20" rx="1.8" fill="#7b4bb7" />
+            <rect x="25" y="11" width="7" height="27" rx="1.8" fill="#9b6bd3" />
+            <path d="M5 19 L14 12.5 L21 15.5 L34 5.5" stroke="#4a2878" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M28.5 5 H34.5 V11" stroke="#4a2878" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="33.5" cy="32.5" r="9" fill="#fffaf0" stroke="#4a2878" strokeWidth="2" />
+            <text x="33.5" y="36.3" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#4a2878" fontFamily="Arial, sans-serif">$</text>
+          </svg>
+        </div>
         <h1 style={{ ...estilos.titulo, display: 'inline-block' }}>Controle de Gastos Residenciais</h1>
       </div>
 
