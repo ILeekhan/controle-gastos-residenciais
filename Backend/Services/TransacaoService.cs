@@ -15,31 +15,35 @@ public class TransacaoService : ITransacaoService
         _context = context;
     }
 
-    public async Task<List<Transacao>> ListarTodasAsync()
+    public async Task<List<Transacao>> ListarTodasAsync(int usuarioId)
     {
         // Inclui os dados da pessoa na consulta
         return await _context.Transacoes
             .Include(t => t.Pessoa)
+            .Where(t => t.Pessoa!.UsuarioId == usuarioId)
+            .OrderByDescending(t => t.Id)
             .ToListAsync();
     }
 
-    public async Task<Transacao?> ObterPorIdAsync(int id)
+    public async Task<Transacao?> ObterPorIdAsync(int usuarioId, int id)
     {
         return await _context.Transacoes
             .Include(t => t.Pessoa)
-            .FirstOrDefaultAsync(t => t.Id == id);
+            .FirstOrDefaultAsync(t => t.Id == id && t.Pessoa!.UsuarioId == usuarioId);
     }
 
     public async Task<Transacao> CriarAsync(Transacao transacao)
     {
+        transacao.Id = 0; // o Id é sempre gerado pelo banco
+        transacao.DataHora = DateTime.UtcNow;
         _context.Transacoes.Add(transacao);
         await _context.SaveChangesAsync();
         return transacao;
     }
 
-    public async Task<bool> ExcluirAsync(int id)
+    public async Task<bool> ExcluirAsync(int usuarioId, int id)
     {
-        var transacao = await _context.Transacoes.FindAsync(id);
+        var transacao = await ObterPorIdAsync(usuarioId, id);
         if (transacao == null)
             return false;
 

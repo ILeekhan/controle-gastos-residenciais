@@ -4,10 +4,13 @@ using System.Threading.Tasks;
 
 namespace Backend.Services;
 
+/// <summary>
+/// Cadastro de transações. Todas as operações são restritas às transações das pessoas do usuário logado.
+/// </summary>
 public interface ITransacaoService
 {
-    Task<List<Transacao>> ListarTodasAsync();
-    Task<Transacao?> ObterPorIdAsync(int id);
+    Task<List<Transacao>> ListarTodasAsync(int usuarioId);
+    Task<Transacao?> ObterPorIdAsync(int usuarioId, int id);
     Task<Transacao> CriarAsync(Transacao transacao);
-    Task<bool> ExcluirAsync(int id);
+    Task<bool> ExcluirAsync(int usuarioId, int id);
 }

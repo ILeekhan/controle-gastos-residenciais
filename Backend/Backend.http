@@ -1,6 +1,42 @@
 @Backend_HostAddress = http://localhost:5273
+# A sessão fica em cookie httpOnly (o REST Client do VS Code guarda o cookie automaticamente).
+# Requisições que alteram dados precisam do cabeçalho X-Requested-With (proteção CSRF).
 
-GET {{Backend_HostAddress}}/weatherforecast/
-Accept: application/json
+### Cadastro (somente maiores de 18 anos)
+POST {{Backend_HostAddress}}/api/Auth/registrar
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
 
-###
+{
+  "nomeCompleto": "Maria da Silva",
+  "email": "maria@exemplo.com",
+  "senha": "Senha@123",
+  "confirmacaoSenha": "Senha@123",
+  "cpf": "529.982.247-25",
+  "rg": "12.345.678-9",
+  "telefone": "(11) 91234-5678",
+  "dataNascimento": "1990-05-10"
+}
+
+### Login
+POST {{Backend_HostAddress}}/api/Auth/login
+Content-Type: application/json
+X-Requested-With: XMLHttpRequest
+
+{ "email": "maria@exemplo.com", "senha": "Senha@123" }
+
+### Sessão atual
+GET {{Backend_HostAddress}}/api/Auth/sessao
+
+### Usuário logado
+GET {{Backend_HostAddress}}/api/Usuarios/me
+
+### Pessoas
+GET {{Backend_HostAddress}}/api/Pessoas
+
+### Totais
+GET {{Backend_HostAddress}}/api/Transacoes/totais
+
+### Sair
+POST {{Backend_HostAddress}}/api/Auth/sair
+X-Requested-With: XMLHttpRequest

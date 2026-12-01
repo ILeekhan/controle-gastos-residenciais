@@ -16,6 +16,15 @@ public class Pessoa
     [Range(1, 120, ErrorMessage = "Informe uma idade válida entre 1 e 120 anos")]
     public int Idade { get; set; }
 
+    /// <summary>
+    /// Dono do cadastro. Nulo apenas para registros antigos, criados antes da existência de login.
+    /// </summary>
+    [JsonIgnore]
+    public int? UsuarioId { get; set; }
+
+    [JsonIgnore]
+    public Usuario? Usuario { get; set; }
+
     [JsonIgnore]
     public List<Transacao> Transacoes { get; set; } = new();
 }

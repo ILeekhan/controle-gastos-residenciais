@@ -1,5 +1,7 @@
 using Backend.Services;
 using Backend.Models;
+using Backend.Utils;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Linq;
 using System.Collections.Generic;
@@ -8,13 +10,14 @@ using System.Threading.Tasks;
 namespace Backend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class TransacoesController : ControllerBase
 {
     private readonly ITransacaoService _service;
-    private readonly IPessoaService _pessoaService; // ✅ Adicionado para verificar dados da pessoa
+    private readonly IPessoaService _pessoaService; // usado para verificar dados da pessoa
 
-    // ✅ Construtor com injeção de dependência
+    // Construtor com injeção de dependência
     public TransacoesController(ITransacaoService service, IPessoaService pessoaService)
     {
         _service = service;
@@ -27,31 +30,31 @@ public class TransacoesController : ControllerBase
     [HttpGet("totais")]
     public async Task<IActionResult> ObterTotais()
     {
-        var lista = await _service.ListarTodasAsync();
+        var usuarioId = User.ObterUsuarioId();
+        var lista = await _service.ListarTodasAsync(usuarioId);
+        var pessoas = await _pessoaService.ListarTodasAsync(usuarioId);
 
         // Cálculo dos valores gerais
         var totalReceitas = lista.Where(t => t.Tipo == 0).Sum(t => t.Valor);
         var totalDespesas = lista.Where(t => t.Tipo == 1).Sum(t => t.Valor);
         var saldoLiquido = totalReceitas - totalDespesas;
 
-        // Cálculo dos valores por pessoa
-        var porPessoa = lista
-            .Where(t => t.Pessoa != null)
-            .GroupBy(t => new
+        // Cálculo dos valores por pessoa (inclui pessoas que ainda não têm transações, com totais zerados)
+        var porPessoa = pessoas
+            .Select(p =>
             {
-                Id = t.Pessoa!.Id,
-                Nome = t.Pessoa!.Nome,
-                Idade = t.Pessoa!.Idade
-            })
-            .Select(g => new
-            {
-                pessoaId = g.Key.Id,
-                nome = g.Key.Nome,
-                idade = g.Key.Idade,
-                totalReceitas = g.Where(t => t.Tipo == 0).Sum(t => t.Valor),
-                totalDespesas = g.Where(t => t.Tipo == 1).Sum(t => t.Valor),
-                saldo = g.Where(t => t.Tipo == 0).Sum(t => t.Valor)
-                      - g.Where(t => t.Tipo == 1).Sum(t => t.Valor)
+                var daPessoa = lista.Where(t => t.PessoaId == p.Id).ToList();
+                var receitas = daPessoa.Where(t => t.Tipo == 0).Sum(t => t.Valor);
+                var despesas = daPessoa.Where(t => t.Tipo == 1).Sum(t => t.Valor);
+                return new
+                {
+                    pessoaId = p.Id,
+                    nome = p.Nome,
+                    idade = p.Idade,
+                    totalReceitas = receitas,
+                    totalDespesas = despesas,
+                    saldo = receitas - despesas
+                };
             })
             .ToList();
 
@@ -73,7 +76,7 @@ public class TransacoesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> ListarTodas()
     {
-        var lista = await _service.ListarTodasAsync();
+        var lista = await _service.ListarTodasAsync(User.ObterUsuarioId());
 
         var resultado = lista.Select(t => new
         {
@@ -105,6 +108,11 @@ public class TransacoesController : ControllerBase
             return BadRequest(new { Mensagem = "Dados inválidos", Erros = erros });
         }
 
+        // Validação: descrição obrigatória
+        if (string.IsNullOrWhiteSpace(transacao.Descricao))
+            return BadRequest(new { Mensagem = "A descrição é obrigatória." });
+        transacao.Descricao = transacao.Descricao.Trim();
+
         // Validação: valor deve ser maior que zero
         if (transacao.Valor <= 0)
             return BadRequest(new { Mensagem = "O valor da transação deve ser maior que zero." });
@@ -113,12 +121,12 @@ public class TransacoesController : ControllerBase
         if (transacao.Tipo != 0 && transacao.Tipo != 1)
             return BadRequest(new { Mensagem = "Tipo inválido. Use 0 para Receita ou 1 para Despesa." });
 
-        // Validação: pessoa informada existe no cadastro
-        var pessoa = await _pessoaService.ObterPorIdAsync(transacao.PessoaId);
+        // Validação: pessoa informada existe no cadastro (do usuário logado)
+        var pessoa = await _pessoaService.ObterPorIdAsync(User.ObterUsuarioId(), transacao.PessoaId);
         if (pessoa == null)
             return BadRequest(new { Mensagem = "Pessoa não encontrada. Informe um ID de pessoa válido." });
 
-        // ✅ REGRA DE NEGÓCIO OBRIGATÓRIA PARA O DESAFIO
+        // REGRA DE NEGÓCIO OBRIGATÓRIA PARA O DESAFIO
         if (pessoa.Idade < 18 && transacao.Tipo == 0)
         {
             return BadRequest(new
@@ -129,7 +137,15 @@ public class TransacoesController : ControllerBase
 
         // Se passou por todas as validações, salva a transação
         var novaTransacao = await _service.CriarAsync(transacao);
-        return CreatedAtAction(nameof(ObterPorId), new { id = novaTransacao.Id }, novaTransacao);
+        return CreatedAtAction(nameof(ObterPorId), new { id = novaTransacao.Id }, new
+        {
+            id = novaTransacao.Id,
+            descricao = novaTransacao.Descricao,
+            valor = novaTransacao.Valor,
+            tipo = novaTransacao.Tipo,
+            pessoaId = novaTransacao.PessoaId,
+            nomePessoa = pessoa.Nome
+        });
     }
 
     /// <summary>
@@ -138,7 +154,7 @@ public class TransacoesController : ControllerBase
     [HttpGet("{id}")]
     public async Task<IActionResult> ObterPorId(int id)
     {
-        var transacao = await _service.ObterPorIdAsync(id);
+        var transacao = await _service.ObterPorIdAsync(User.ObterUsuarioId(), id);
         if (transacao == null)
             return NotFound(new { Mensagem = "Transação não encontrada." });
 
@@ -159,7 +175,7 @@ public class TransacoesController : ControllerBase
     [HttpDelete("{id}")]
     public async Task<IActionResult> Excluir(int id)
     {
-        var excluido = await _service.ExcluirAsync(id);
+        var excluido = await _service.ExcluirAsync(User.ObterUsuarioId(), id);
         return excluido ? NoContent() : NotFound(new { Mensagem = "Transação não encontrada." });
     }
 }
