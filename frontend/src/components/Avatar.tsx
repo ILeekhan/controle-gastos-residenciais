@@ -22,7 +22,7 @@ export default function Avatar({ nome, url, tamanho = 40 }: Props) {
   };
 
   if (url) {
-    return <img src={url} alt={`Foto de ${nome}`} style={{ ...base, objectFit: 'cover' }} />;
+    return <img src={url} alt={`Foto de ${nome}`} style={{ ...base, objectFit: 'cover', border: '2px solid #d4a94a' }} />;
   }
   return (
     <div
@@ -32,7 +32,7 @@ export default function Avatar({ nome, url, tamanho = 40 }: Props) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#3b82f6',
+        backgroundImage: 'linear-gradient(135deg, #9b6bd3 0%, #c99a2e 100%)',
         color: 'white',
         fontWeight: 600,
         fontSize: tamanho * 0.4,

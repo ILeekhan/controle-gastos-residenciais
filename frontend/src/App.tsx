@@ -26,9 +26,12 @@ function Conteudo() {
     setTelaPublica('login');
   }, [logado]);
 
+  // O degradê lilás/dourado cobre a página inteira, não só a coluna central
   useEffect(() => {
-    document.body.style.backgroundColor = estilos.container.backgroundColor as string;
-  }, [estilos.container.backgroundColor]);
+    document.body.style.backgroundImage = estilos.fundoPagina.backgroundImage as string;
+    document.body.style.color = estilos.fundoPagina.color as string;
+    document.documentElement.style.backgroundColor = modoEscuro ? '#1b1226' : '#f7f1fd';
+  }, [estilos.fundoPagina.backgroundImage, estilos.fundoPagina.color, modoEscuro]);
 
   if (carregandoSessao) {
     return <div style={estilos.container}><p>Carregando...</p></div>;

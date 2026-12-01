@@ -11,3 +11,49 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+html {
+  background-color: #f7f1fd;
+}
+
+body {
+  min-height: 100vh;
+}
+
+/* Foco visível em lilás/dourado (estilos inline não suportam :focus) */
+input:focus,
+select:focus,
+button:focus-visible {
+  outline: 2px solid #c99a2e;
+  outline-offset: 2px;
+}
+
+input::placeholder {
+  color: #a593bd;
+}
+
+button,
+label[style] {
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+button:not(:disabled):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c4a2ec, #d4a94a, transparent);
+}
+
+::selection {
+  background: #e6d3fa;
+  color: #3a2755;
+}

@@ -270,8 +270,8 @@ export default function Painel({ estilos, modoEscuro }: Props) {
 
       {/* Resumo Geral */}
       {totais && (
-        <div style={{ ...estilos.cartao, backgroundColor: modoEscuro ? '#202b33' : '#eff6ff' }}>
-          <h3 style={{ marginTop: 0, marginBottom: '14px', fontSize: '1.1rem' }}>Resumo Geral</h3>
+        <div style={{ ...estilos.cartao, ...estilos.cartaoDestaque }}>
+          <h3 style={{ ...estilos.subtitulo, marginBottom: '14px' }}>Resumo Geral</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <p style={{ margin: 0 }}><strong>Total de Receitas:</strong> {formatarMoeda(totais.geral.totalReceitas)}</p>
             <p style={{ margin: 0 }}><strong>Total de Despesas:</strong> {formatarMoeda(totais.geral.totalDespesas)}</p>
@@ -300,8 +300,8 @@ export default function Painel({ estilos, modoEscuro }: Props) {
                 {totais.porPessoa.map(p => (
                   <tr key={p.pessoaId}>
                     <td style={estilos.celula}>{p.nome}</td>
-                    <td style={{ ...estilos.celula, color: '#22c55e' }}>{formatarMoeda(p.totalReceitas)}</td>
-                    <td style={{ ...estilos.celula, color: '#ef4444' }}>{formatarMoeda(p.totalDespesas)}</td>
+                    <td style={{ ...estilos.celula, ...estilos.receita }}>{formatarMoeda(p.totalReceitas)}</td>
+                    <td style={{ ...estilos.celula, ...estilos.despesa }}>{formatarMoeda(p.totalDespesas)}</td>
                     <td style={{ ...estilos.celula, fontWeight: 600 }}>{formatarMoeda(p.saldo)}</td>
                   </tr>
                 ))}
@@ -361,7 +361,7 @@ export default function Painel({ estilos, modoEscuro }: Props) {
                   <tr key={t.id}>
                     <td style={estilos.celula}>{t.descricao}</td>
                     <td style={estilos.celula}>{formatarMoeda(t.valor)}</td>
-                    <td style={{ ...estilos.celula, color: t.tipo === 0 ? '#22c55e' : '#ef4444', fontWeight: 500 }}>
+                    <td style={{ ...estilos.celula, ...(t.tipo === 0 ? estilos.receita : estilos.despesa) }}>
                       {t.tipo === 0 ? 'Receita' : 'Despesa'}
                     </td>
                     <td style={estilos.celula}>{t.nomePessoa}</td>
