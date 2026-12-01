@@ -45,7 +45,8 @@ public record UsuarioResponse(
     bool DoisFatoresAtivo,
     bool PossuiSenha,
     bool VinculadoGoogle,
-    bool VinculadoMicrosoft);
+    bool VinculadoMicrosoft,
+    bool Administrador);
 
 /// <summary>
 /// Resposta única dos fluxos de login. Apenas um dos cenários é preenchido:

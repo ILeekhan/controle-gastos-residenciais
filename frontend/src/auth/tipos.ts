@@ -13,6 +13,7 @@ export interface Usuario {
   possuiSenha: boolean;
   vinculadoGoogle: boolean;
   vinculadoMicrosoft: boolean;
+  administrador: boolean;
 }
 
 /** Resposta dos endpoints de login/cadastro. O token de sessão vem em cookie httpOnly, nunca no corpo. */

@@ -22,5 +22,6 @@ public static class UsuarioExtensions
         u.DoisFatoresAtivo,
         u.SenhaHash != null,
         u.GoogleId != null,
-        u.MicrosoftId != null);
+        u.MicrosoftId != null,
+        u.Perfil == Perfis.Administrador);
 }

@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     public DbSet<Pessoa> Pessoas { get; set; }
     public DbSet<Transacao> Transacoes { get; set; }
     public DbSet<Usuario> Usuarios { get; set; }
+    public DbSet<RegistroAuditoria> Auditoria { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -40,7 +41,10 @@ public class AppDbContext : DbContext
             u.HasIndex(x => x.CpfHash).IsUnique();
             u.HasIndex(x => x.GoogleId).IsUnique();
             u.HasIndex(x => x.MicrosoftId).IsUnique();
+            u.Property(x => x.Perfil).HasDefaultValue(Perfis.Usuario);
         });
+
+        modelBuilder.Entity<RegistroAuditoria>().HasIndex(r => r.DataHora);
 
         // Excluir um usuário remove as pessoas dele (e, em cascata, as transações)
         modelBuilder.Entity<Pessoa>()

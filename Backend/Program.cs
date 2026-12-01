@@ -92,14 +92,28 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var sub = ctx.Principal?.FindFirst("sub")?.Value;
                 var versao = ctx.Principal?.FindFirst(TokenService.ClaimVersaoSessao)?.Value;
                 var atual = int.TryParse(sub, out var id)
-                    ? await db.Usuarios.Where(u => u.Id == id).Select(u => (int?)u.VersaoSessao).FirstOrDefaultAsync()
+                    ? await db.Usuarios.Where(u => u.Id == id)
+                        .Select(u => new { u.VersaoSessao, u.Perfil, u.Bloqueado, u.DoisFatoresAtivo })
+                        .FirstOrDefaultAsync()
                     : null;
-                if (atual == null || atual.ToString() != versao)
+                if (atual == null || atual.Bloqueado || atual.VersaoSessao.ToString() != versao)
+                {
                     ctx.Fail("Sessão encerrada.");
+                    return;
+                }
+                // Perfil e 2FA vêm do banco (não do token): rebaixar um administrador tem efeito imediato
+                ((System.Security.Claims.ClaimsIdentity)ctx.Principal!.Identity!).AddClaims(new[]
+                {
+                    new System.Security.Claims.Claim(Perfis.ClaimPerfil, atual.Perfil),
+                    new System.Security.Claims.Claim(Perfis.ClaimDoisFatores, atual.DoisFatoresAtivo ? "true" : "false"),
+                });
             },
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+    o.AddPolicy(Perfis.PoliticaAdmin, p => p
+        .RequireClaim(Perfis.ClaimPerfil, Perfis.Administrador)
+        .RequireClaim(Perfis.ClaimDoisFatores, "true")));
 
 // Limites de requisições: rígido nos endpoints de autenticação e um teto geral contra abuso
 builder.Services.AddRateLimiter(o =>
@@ -144,6 +158,37 @@ var app = builder.Build();
 using (var escopo = app.Services.CreateScope())
 {
     escopo.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+}
+
+// Criação do primeiro administrador, somente por quem tem acesso ao servidor:
+//   dotnet run -- --promover-admin email@exemplo.com
+var emailAdmin = app.Configuration["promover-admin"];
+if (!string.IsNullOrWhiteSpace(emailAdmin))
+{
+    using var escopo = app.Services.CreateScope();
+    var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+    var email = emailAdmin.Trim().ToLowerInvariant();
+    var usuario = await db.Usuarios.FirstOrDefaultAsync(u => u.Email == email);
+    if (usuario == null)
+    {
+        Console.Error.WriteLine($"Nenhuma conta com o e-mail {email}. Cadastre a conta pelo site e rode o comando novamente.");
+        Environment.ExitCode = 1;
+        return;
+    }
+    usuario.Perfil = Perfis.Administrador;
+    usuario.Bloqueado = false;
+    db.Auditoria.Add(new RegistroAuditoria
+    {
+        AdminEmail = "linha de comando (servidor)",
+        Acao = "promover",
+        UsuarioAlvoId = usuario.Id,
+        UsuarioAlvoEmail = usuario.Email,
+    });
+    await db.SaveChangesAsync();
+    Console.WriteLine($"{usuario.Email} agora é ADMINISTRADOR.");
+    if (!usuario.DoisFatoresAtivo)
+        Console.WriteLine("Atenção: ative a verificação em duas etapas no perfil — o painel de administração exige 2FA.");
+    return;
 }
 
 // Erros não tratados viram { mensagem } com status adequado (regras de negócio são tratadas pelo RegraNegocioFilter).

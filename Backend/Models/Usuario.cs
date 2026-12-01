@@ -78,6 +78,16 @@ public class Usuario
     public DateTime? BloqueadoAte { get; set; }
 
     /// <summary>
+    /// Perfil de acesso: "Usuario" (padrão) ou "Administrador". Só é alterado por outro administrador
+    /// ou pela linha de comando no servidor (dotnet run -- --promover-admin email).
+    /// </summary>
+    [StringLength(20)]
+    public string Perfil { get; set; } = Perfis.Usuario;
+
+    /// <summary>Conta bloqueada por um administrador (não consegue entrar até ser desbloqueada).</summary>
+    public bool Bloqueado { get; set; }
+
+    /// <summary>
     /// Versão da sessão gravada no token. Incrementada ao trocar senha, alterar 2FA ou "sair de todos os
     /// dispositivos", o que invalida imediatamente todos os tokens emitidos antes.
     /// </summary>

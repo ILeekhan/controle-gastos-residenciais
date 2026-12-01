@@ -43,6 +43,7 @@ Desenvolver um sistema para gerenciar pessoas e transações financeiras, seguin
 - **Foto de perfil** (JPG, PNG ou WEBP até 2 MB) no cadastro ou pelo perfil
 - Perfil: editar nome/telefone/RG, alterar (ou definir) senha, ativar/desativar 2FA, excluir conta
 - Cada usuário enxerga **apenas as próprias pessoas e transações**
+- **Administrador geral** com painel de gestão de contas e auditoria (ver [🛡️ Administrador geral](#️-administrador-geral))
 - Proteções de segurança detalhadas na seção [🛡️ Segurança da informação](#️-segurança-da-informação)
 
 ### 👤 Cadastro de Pessoas
@@ -128,6 +129,37 @@ Acesse em: http://localhost:3000
 dotnet test ControleGastos.sln
 cd frontend && npm test
 ```
+
+---
+
+## 🛡️ Administrador geral
+
+O administrador gerencia as **contas** do sistema pelo botão **🛡️ Administração** (visível só para administradores):
+- Ver totais (usuários, administradores, contas com 2FA, bloqueadas, pessoas e transações)
+- Buscar contas por nome, e-mail ou CPF completo
+- **Bloquear / desbloquear** (o bloqueio desconecta a pessoa na hora)
+- **Tornar / remover administrador**
+- **Resetar o 2FA** de quem perdeu o celular e os códigos de recuperação (confirme a identidade antes!)
+- **Excluir** contas
+- **Auditoria**: toda ação registra quem fez, o quê, em quem, quando e de qual IP
+
+Regras de segurança:
+- O painel **exige verificação em duas etapas** ativa na conta do administrador
+- Um administrador não pode bloquear, rebaixar, resetar o 2FA ou excluir a si mesmo (evita o sistema ficar sem admin)
+- Por privacidade (LGPD), o administrador **não vê** as pessoas e transações de outros usuários, e os CPFs aparecem mascarados
+- O perfil é conferido no banco a cada requisição: rebaixar ou bloquear tem efeito imediato
+
+### Criando o primeiro administrador
+Por segurança, não existe botão nem rota no site para "virar administrador". O primeiro é criado no servidor:
+
+1. Cadastre normalmente, pelo site, a conta que será administradora.
+2. Pare a API (Ctrl+C) e, na pasta `Backend`, rode:
+   ```bash
+   dotnet run -- --promover-admin seu-email@exemplo.com
+   ```
+3. Inicie a API de novo (`dotnet run`), entre com essa conta e **ative a verificação em duas etapas** no perfil.
+
+Os próximos administradores podem ser criados pelo próprio painel, no botão "Tornar admin".
 
 ---
 

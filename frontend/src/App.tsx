@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AuthProvider, urlFoto, useAuth } from './auth/AuthContext';
 import Avatar from './components/Avatar';
+import Admin from './pages/Admin';
 import Cadastro from './pages/Cadastro';
 import CompletarCadastroSocial from './pages/CompletarCadastroSocial';
 import Login from './pages/Login';
@@ -10,7 +11,7 @@ import VerificarDoisFatores from './pages/VerificarDoisFatores';
 import { criarEstilos, useModoEscuro } from './tema';
 
 type TelaPublica = 'login' | 'cadastro';
-type TelaLogada = 'painel' | 'perfil';
+type TelaLogada = 'painel' | 'perfil' | 'admin';
 
 function Conteudo() {
   const { usuario, carregandoSessao, doisFatoresPendente, cadastroSocialPendente, sair } = useAuth();
@@ -52,13 +53,19 @@ function Conteudo() {
       <div style={estilos.cabecalho}>
         <h1 style={estilos.titulo}>Controle de Gastos Residenciais</h1>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {telaLogada !== 'painel' && (
+            <button style={estilos.botaoTema} onClick={() => setTelaLogada('painel')}>← Painel</button>
+          )}
+          {usuario.administrador && telaLogada !== 'admin' && (
+            <button style={estilos.botaoTema} onClick={() => setTelaLogada('admin')}>🛡️ Administração</button>
+          )}
           <button
-            onClick={() => setTelaLogada(telaLogada === 'perfil' ? 'painel' : 'perfil')}
+            onClick={() => setTelaLogada('perfil')}
             style={{ ...estilos.botaoTema, display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 12px 4px 4px' }}
             title="Meu perfil"
           >
             <Avatar nome={usuario.nomeCompleto} url={urlFoto(usuario)} tamanho={30} />
-            {telaLogada === 'perfil' ? '← Voltar ao painel' : usuario.nomeCompleto.split(' ')[0]}
+            {usuario.nomeCompleto.split(' ')[0]}
           </button>
           <button style={estilos.botaoTema} onClick={() => setModoEscuro(!modoEscuro)}>
             {modoEscuro ? '☀️ Modo Claro' : '🌙 Modo Escuro'}
@@ -74,9 +81,9 @@ function Conteudo() {
         </div>
       )}
 
-      {telaLogada === 'painel'
-        ? <Painel estilos={estilos} modoEscuro={modoEscuro} />
-        : <Perfil estilos={estilos} />}
+      {telaLogada === 'painel' && <Painel estilos={estilos} modoEscuro={modoEscuro} />}
+      {telaLogada === 'perfil' && <Perfil estilos={estilos} />}
+      {telaLogada === 'admin' && <Admin estilos={estilos} irParaPerfil={() => setTelaLogada('perfil')} />}
     </div>
   );
 }

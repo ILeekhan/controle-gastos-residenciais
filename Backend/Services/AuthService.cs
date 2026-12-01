@@ -329,12 +329,20 @@ public class AuthService : IAuthService
     }
 
     private AuthResponse GerarRespostaLogin(Usuario usuario) =>
-        usuario.DoisFatoresAtivo
+        GarantirNaoBloqueadoPorAdmin(usuario).DoisFatoresAtivo
             ? new AuthResponse { RequerDoisFatores = true, TokenTemporario = _tokens.GerarTokenDoisFatores(usuario) }
             : RespostaComToken(usuario);
 
+    /// <summary>Chamado só após a senha/conta social estar confirmada: não revela a terceiros que a conta existe.</summary>
+    private static Usuario GarantirNaoBloqueadoPorAdmin(Usuario usuario) =>
+        usuario.Bloqueado
+            ? throw new RegraNegocioException("Esta conta está bloqueada. Entre em contato com o administrador.",
+                StatusCodes.Status403Forbidden)
+            : usuario;
+
     private AuthResponse RespostaComToken(Usuario usuario)
     {
+        GarantirNaoBloqueadoPorAdmin(usuario);
         var (token, expira) = _tokens.GerarTokenAcesso(usuario);
         return new AuthResponse { Token = token, ExpiraEm = expira, Usuario = usuario.ParaResposta() };
     }
